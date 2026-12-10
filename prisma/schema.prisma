@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  name         String
+  /// Lowercase, 3–20 letters/digits/underscores (see src/lib/auth-validation.ts).
+  username     String          @unique
+  /// Trimmed and lowercased.
+  email        String          @unique
+  /// scrypt hash (see src/lib/password.ts). Null = no password set yet (use "Forgot password").
+  passwordHash String?
+  createdAt    DateTime        @default(now())
+  documents    Document[]
+  shares       DocumentShare[]
+  sessions     Session[]
+  resetTokens  PasswordResetToken[]
+}
+
+/// Server-side session. The cookie holds a random token; only its SHA-256 hash is stored.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// One-time password reset token (hash only), valid for a short time.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+enum Role {
+  VIEWER
+  EDITOR
+}
+
+model Document {
+  id           String          @id @default(cuid())
+  title        String          @default("Untitled document")
+  content      String          @default("")
+  /// Page layout, headers/footers and page numbers (see src/lib/page-settings.ts).
+  pageSettings Json?
+  ownerId      String
+  owner        User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shares       DocumentShare[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([ownerId])
+}
+
+model DocumentShare {
+  id         String   @id @default(cuid())
+  documentId String
+  userId     String
+  role       Role     @default(EDITOR)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([documentId, userId])
+  @@index([userId])
+}
